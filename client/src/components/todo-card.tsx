@@ -1,14 +1,15 @@
-import { Todo } from "@/lib/types";
+import { type Todo } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
-import { Clock, Brain, Briefcase, Zap, CheckCircle2, Circle, User, Bot, Users } from "lucide-react";
+import { Clock, Brain, Zap, CheckCircle2, User, Bot, Users, Trash2 } from "lucide-react";
 
 interface TodoCardProps {
   todo: Todo;
   onToggle: (id: string) => void;
+  onDelete: () => void;
 }
 
-export function TodoCard({ todo, onToggle }: TodoCardProps) {
+export function TodoCard({ todo, onToggle, onDelete }: TodoCardProps) {
   const isCompleted = todo.status === 'completed';
 
   const difficultyColor = {
@@ -33,6 +34,7 @@ export function TodoCard({ todo, onToggle }: TodoCardProps) {
         "group relative p-4 rounded-lg border border-border/50 bg-card/50 backdrop-blur-sm hover:border-primary/50 transition-colors",
         isCompleted && "opacity-60"
       )}
+      data-testid={`todo-card-${todo.id}`}
     >
       <div className="flex items-start gap-4">
         <button
@@ -43,6 +45,7 @@ export function TodoCard({ todo, onToggle }: TodoCardProps) {
               ? "bg-primary border-primary text-primary-foreground" 
               : "border-muted-foreground/30 hover:border-primary/50 text-transparent"
           )}
+          data-testid={`button-toggle-${todo.id}`}
         >
           <CheckCircle2 className="w-3.5 h-3.5" />
         </button>
@@ -52,23 +55,25 @@ export function TodoCard({ todo, onToggle }: TodoCardProps) {
             <h3 className={cn(
               "font-medium leading-none transition-all",
               isCompleted && "line-through text-muted-foreground"
-            )}>
+            )} data-testid={`text-title-${todo.id}`}>
               {todo.title}
             </h3>
             <span className={cn(
               "text-[10px] uppercase tracking-wider font-mono px-1.5 py-0.5 rounded border",
               difficultyColor[todo.difficulty]
-            )}>
+            )} data-testid={`badge-difficulty-${todo.id}`}>
               {todo.difficulty}
             </span>
           </div>
           
-          <p className="text-sm text-muted-foreground line-clamp-2">
-            {todo.description}
-          </p>
+          {todo.description && (
+            <p className="text-sm text-muted-foreground line-clamp-2" data-testid={`text-description-${todo.id}`}>
+              {todo.description}
+            </p>
+          )}
 
           <div className="flex items-center gap-3 text-xs text-muted-foreground pt-2">
-            <div className="flex items-center gap-1.5 font-mono">
+            <div className="flex items-center gap-1.5 font-mono" data-testid={`text-time-${todo.id}`}>
               <Clock className="w-3.5 h-3.5" />
               <span>{todo.timeEstimate}m</span>
             </div>
@@ -78,15 +83,23 @@ export function TodoCard({ todo, onToggle }: TodoCardProps) {
               todo.type === 'productive' 
                 ? "bg-blue-500/10 text-blue-400 border-blue-500/20" 
                 : "bg-slate-500/10 text-slate-400 border-slate-500/20"
-            )}>
+            )} data-testid={`badge-type-${todo.id}`}>
               {todo.type === 'productive' ? <Brain className="w-3 h-3" /> : <Zap className="w-3 h-3" />}
               {todo.type}
             </div>
 
-            <div className="flex items-center gap-1.5 ml-auto bg-secondary/50 px-2 py-0.5 rounded border border-border/50">
+            <div className="flex items-center gap-1.5 ml-auto bg-secondary/50 px-2 py-0.5 rounded border border-border/50" data-testid={`badge-assignee-${todo.id}`}>
               {assigneeIcon[todo.assignee]}
               <span className="capitalize">{todo.assignee === 'me' ? 'Me' : todo.assignee === 'ai' ? 'AI Agent' : 'Delegated'}</span>
             </div>
+
+            <button
+              onClick={onDelete}
+              className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-destructive/20 rounded text-destructive"
+              data-testid={`button-delete-${todo.id}`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </div>

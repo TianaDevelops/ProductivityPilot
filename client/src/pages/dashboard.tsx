@@ -2,40 +2,71 @@ import { useState, useMemo } from "react";
 import { Layout } from "@/components/layout";
 import { TodoCard } from "@/components/todo-card";
 import { StatsCard } from "@/components/stats-card";
-import { mockTodos } from "@/lib/mockData";
-import { Todo, Type, Assignee } from "@/lib/types";
-import { AnimatePresence, motion } from "framer-motion";
-import { Filter, SortAsc, Plus } from "lucide-react";
+import { AddTodoDialog } from "@/components/add-todo-dialog";
+import { type Todo, type UpdateTodo } from "@shared/schema";
+import { AnimatePresence } from "framer-motion";
+import { SortAsc, Plus } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { fetchTodos, updateTodo, deleteTodo } from "@/lib/api";
+import { toast } from "sonner";
 
 type SortOption = 'difficulty' | 'time' | 'default';
+type FilterType = 'all' | 'productive' | 'busy';
 
 export default function Dashboard() {
-  const [todos, setTodos] = useState<Todo[]>(mockTodos);
-  const [filterType, setFilterType] = useState<Type | 'all'>('all');
+  const queryClient = useQueryClient();
+  const [filterType, setFilterType] = useState<FilterType>('all');
   const [sortBy, setSortBy] = useState<SortOption>('default');
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  const { data: todos = [], isLoading } = useQuery({
+    queryKey: ['todos'],
+    queryFn: fetchTodos,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, updates }: { id: string; updates: UpdateTodo }) => 
+      updateTodo(id, updates),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['todos'] });
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteTodo,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['todos'] });
+      toast.success("Task deleted");
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
+    },
+  });
 
   const toggleTodo = (id: string) => {
-    setTodos(prev => prev.map(t => 
-      t.id === id ? { ...t, status: t.status === 'completed' ? 'pending' : 'completed' } : t
-    ));
+    const todo = todos.find(t => t.id === id);
+    if (!todo) return;
+
+    const newStatus = todo.status === 'completed' ? 'pending' : 'completed';
+    updateMutation.mutate({ id, updates: { status: newStatus } });
   };
 
   const filteredAndSortedTodos = useMemo(() => {
     let result = [...todos];
 
-    // Filter
     if (filterType !== 'all') {
       result = result.filter(t => t.type === filterType);
     }
 
-    // Sort
     if (sortBy === 'difficulty') {
       const difficultyWeight = { hard: 3, medium: 2, easy: 1 };
       result.sort((a, b) => difficultyWeight[b.difficulty] - difficultyWeight[a.difficulty]);
     } else if (sortBy === 'time') {
       result.sort((a, b) => b.timeEstimate - a.timeEstimate);
     } else {
-      // Default: Completed at bottom
       result.sort((a, b) => {
         if (a.status === 'completed' && b.status !== 'completed') return 1;
         if (a.status !== 'completed' && b.status === 'completed') return -1;
@@ -45,6 +76,17 @@ export default function Dashboard() {
 
     return result;
   }, [todos, filterType, sortBy]);
+
+  if (isLoading) {
+    return (
+      <Layout>
+        <div className="max-w-3xl mx-auto text-center py-12">
+          <div className="inline-block w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+          <p className="mt-4 text-muted-foreground">Loading command center...</p>
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
@@ -61,18 +103,21 @@ export default function Dashboard() {
             <button 
               onClick={() => setFilterType('all')}
               className={`px-3 py-1.5 text-sm rounded-md transition-colors ${filterType === 'all' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+              data-testid="filter-all"
             >
               All
             </button>
             <button 
               onClick={() => setFilterType('productive')}
               className={`px-3 py-1.5 text-sm rounded-md transition-colors ${filterType === 'productive' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+              data-testid="filter-productive"
             >
               Productive
             </button>
             <button 
               onClick={() => setFilterType('busy')}
               className={`px-3 py-1.5 text-sm rounded-md transition-colors ${filterType === 'busy' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+              data-testid="filter-busy"
             >
               Busy Work
             </button>
@@ -84,6 +129,7 @@ export default function Dashboard() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 className="w-full sm:w-40 appearance-none bg-card border border-border text-foreground text-sm rounded-lg px-3 py-2 pr-8 focus:outline-none focus:ring-2 focus:ring-primary/50"
+                data-testid="sort-select"
               >
                 <option value="default">Default Sort</option>
                 <option value="difficulty">Difficulty (Hardest First)</option>
@@ -92,7 +138,11 @@ export default function Dashboard() {
               <SortAsc className="absolute right-2.5 top-2.5 w-4 h-4 text-muted-foreground pointer-events-none" />
             </div>
             
-            <button className="p-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+            <button 
+              onClick={() => setDialogOpen(true)}
+              className="p-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
+              data-testid="button-add-todo"
+            >
               <Plus className="w-5 h-5" />
             </button>
           </div>
@@ -101,7 +151,12 @@ export default function Dashboard() {
         <div className="space-y-3">
           <AnimatePresence mode="popLayout">
             {filteredAndSortedTodos.map((todo) => (
-              <TodoCard key={todo.id} todo={todo} onToggle={toggleTodo} />
+              <TodoCard 
+                key={todo.id} 
+                todo={todo} 
+                onToggle={toggleTodo}
+                onDelete={() => deleteMutation.mutate(todo.id)}
+              />
             ))}
           </AnimatePresence>
           
@@ -111,6 +166,8 @@ export default function Dashboard() {
             </div>
           )}
         </div>
+
+        <AddTodoDialog open={dialogOpen} onOpenChange={setDialogOpen} />
       </div>
     </Layout>
   );
